@@ -233,7 +233,7 @@ function chart(id,L,dur,zero,cur){
   const st=[2,5,10,20,50,100].find(s=>(hi-lo)/s<=5)||200;lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;if(hi===lo)hi+=st;
   const X=s=>l+s/dur*(W-l-r),Y=v=>t+(hi-v)/(hi-lo)*(H-t-b);let o='';
   for(let v=lo;v<=hi;v+=st)o+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(${zero&&v===0?'--mut':'--line'})"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${zero&&v>0?'+':''}${v}</text>`;
-  const ts=[10,30,60,120,300].find(s=>dur/s<=6)||600;
+  const ts=[10,30,60,120,300,600].find(s=>dur/s<=5)||900;
   for(let s=0;s<=dur;s+=ts)o+=`<text x="${X(s)}" y="${H-6}" text-anchor="${s?X(s)>W-30?'end':'middle':'start'}">${mm(s)}</text>`;
   L.forEach(s=>{let d='',on=false;s.v.forEach((v,i)=>{if(v==null)on=false;else{d+=(on?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);on=true}});o+=`<path d="${d}" fill="none" stroke="${col(s.ci)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`});
   if(cur!=null){o+=`<line x1="${X(cur)}" x2="${X(cur)}" y1="${t}" y2="${H-b}" stroke="var(--mut)"/>`;L.forEach(s=>{if(s.v[cur]!=null)o+=`<circle cx="${X(cur)}" cy="${Y(s.v[cur])}" r="4" fill="${col(s.ci)}" stroke="var(--bg)" stroke-width="2"/>`})}
