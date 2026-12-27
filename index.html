@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confronto fasce cardio</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191919);--ink:light-dark(#191919,#efefef);--mut:light-dark(#5f5f5f,#a6a6a6);--line:light-dark(#dcdcdc,#3a3a3a);--fill:light-dark(#f3f3f3,#262626);--bad:light-dark(#b3261e,#ff9a94);
+--s0:light-dark(#257de0,#338ced);--s1:light-dark(#f47230,#e76624);--s2:light-dark(#00b894,#00a888);--s3:light-dark(#f2a600,#d28e05)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif;overflow-x:clip}
+main{max-width:960px;margin:auto;padding:20px 16px 56px}
+h1{font-size:28px;line-height:1.1;margin:0 0 16px}h2{font-size:21px;margin:32px 0 8px}h3{font-size:16px;margin:20px 0 4px}
+p{margin:6px 0;max-width:68ch}.mut{color:var(--mut);font-size:14px}[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 14px}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.45;cursor:default}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--s0);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.warn{border:1px solid var(--bad);color:var(--bad);border-radius:8px;padding:10px 12px;margin:0 0 16px}
+#straps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.strap{background:var(--fill);border-radius:12px;padding:12px}
+.strap b.n{font-size:56px;line-height:1.1;font-variant-numeric:tabular-nums;display:block}
+.strap input{width:100%;padding:6px 8px}.strap button{width:100%;margin-top:8px;font-weight:400}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;flex:none}
+#clock{font-size:36px;font-weight:700;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:240px;touch-action:pan-y}svg text{fill:var(--mut);font-size:13px}
+.lg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}.lg span{display:flex;align-items:center}
+.tip{min-height:24px;font-size:14px;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px 8px 0;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:110px}th{color:var(--mut);font-weight:500}
+#verdict{font-size:20px;font-weight:600;line-height:1.3}
+</style>
+</head>
+<body><main>
+<h1>Confronto fasce cardio</h1>
+<div id="nobt" class="warn" hidden></div>
+<div id="msg" class="warn" role="alert" hidden></div>
+
+<section id="live">
+  <div id="straps"></div>
+  <div class="row">
+    <button id="add">Collega una fascia</button>
+    <button id="addAll">Non appare? Mostra tutti i dispositivi</button>
+  </div>
+  <div class="row">
+    <label for="dur">Durata</label>
+    <select id="dur"><option value="60">1 min (prova)</option><option value="300" selected>5 min</option><option value="600">10 min</option><option value="1200">20 min</option></select>
+    <button id="start" class="go" disabled>Avvia il test</button>
+    <span id="clock" hidden></span>
+  </div>
+  <p class="mut" id="hint">Collega almeno due fasce e aspetta che mostrino tutte un valore. Durante il test tieni questa pagina aperta e lo schermo acceso.</p>
+  <div id="liveChart" hidden><div class="lg" id="lgL"></div><svg id="cL" role="img" aria-label="Frequenza cardiaca in tempo reale"></svg></div>
+</section>
+
+<section id="res" hidden>
+  <h2 id="resT">Risultati</h2>
+  <p id="verdict"></p><p class="mut" id="resInfo"></p>
+  <h3>Frequenza (bpm)</h3>
+  <div class="lg" id="lgR"></div><svg id="cR" role="img" aria-label="Frequenza delle fasce nel tempo"></svg><div class="tip" id="tR"></div>
+  <h3 id="dT"></h3>
+  <svg id="cD" role="img" aria-label="Scarto tra le fasce nel tempo"></svg><div class="tip" id="tD"></div>
+  <h3>Confronto a coppie</h3>
+  <div class="scroll"><table id="tbP"></table></div>
+  <p class="mut">Il ritardo è stimato solo se la frequenza varia di almeno 15 bpm: con battito costante non si può misurare.</p>
+  <h3>Qualità del segnale</h3>
+  <div class="scroll"><table id="tbS"></table></div>
+  <p class="mut">Copertura: secondi con un valore ricevuto negli ultimi 3. Vuoti: interruzioni di oltre 3 secondi.</p>
+  <div class="row"><button id="csv1">CSV secondo per secondo</button><button id="csv2">CSV dati grezzi</button></div>
+</section>
+
+<section>
+  <h2>Come fare un test utile</h2>
+  <p>Inumidisci gli elettrodi e metti le fasce una sopra l'altra senza che si tocchino. Alterna fasi calme e accelerazioni: a riposo quasi tutte le fasce concordano. Poi ripeti scambiando le posizioni: se l'errore resta nello stesso punto del torace, dipende dalla posizione e non dalla fascia.</p>
+  <p>Prima di iniziare, scollega le fasce da orologio e altre app: molte accettano una sola connessione Bluetooth.</p>
+  <button id="demo">Guarda un esempio con dati simulati</button>
+</section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),MAX=4,HOLD=3,KEY='fasce-ultimo-test';
+const col=i=>`var(--s${i})`,esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const f1=x=>x==null||!isFinite(x)?'–':x.toFixed(1).replace('.',','),sg=x=>(x>0?'+':'')+f1(x);
+const mm=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
+let straps=[],rec=null,result=null,tick=null,lock=null;
+const say=t=>{$('msg').textContent=t||'';$('msg').hidden=!t};
+
+/* ---- Bluetooth ---- */
+function parse(v){ // Heart Rate Measurement, 0x2A37
+  const f=v.getUint8(0);let o=1,bpm;
+  if(f&1){bpm=v.getUint16(o,true);o+=2}else bpm=v.getUint8(o++);
+  const contact=f&4?!!(f&2):null;
+  if(f&8)o+=2;
+  const rr=[];if(f&16)for(;o+1<v.byteLength;o+=2)rr.push(Math.round(v.getUint16(o,true)*1000/1024));
+  return{bpm,contact,rr};
+}
+async function addStrap(all){
+  say();
+  try{
+    const dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:['heart_rate','battery_service']}:{filters:[{services:['heart_rate']}],optionalServices:['battery_service']});
+    if(straps.some(s=>s.dev.id===dev.id))return say('Questa fascia è già collegata.');
+    const used=straps.map(s=>s.ci),ci=[0,1,2,3].find(i=>!used.includes(i));
+    let name=dev.name||'Fascia',k=2;const base=name;while(straps.some(s=>s.name===name))name=base+' ('+k+++')';
+    const s={dev,ci,name,bpm:null,last:0,contact:null,batt:null,state:'Connessione…',gone:false,busy:false};
+    straps.push(s);
+    dev.addEventListener('gattserverdisconnected',()=>{if(!s.gone){s.state='Persa, riconnetto…';s.bpm=null;const r=rec&&rec.straps.find(x=>x.ref===s);if(r)r.disc++;draw();connect(s)}});
+    draw();connect(s);
+  }catch(e){if(e.name!=='NotFoundError')say('Bluetooth non disponibile: '+e.message)}
+}
+async function connect(s){
+  if(s.busy)return;s.busy=true;let n=0;
+  while(!s.gone){
+    try{
+      const g=await s.dev.gatt.connect();
+      if(s.gone){g.disconnect();break}
+      const ch=await(await g.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+      if(s.ch!==ch){ch.addEventListener('characteristicvaluechanged',e=>{if(s.ch===ch&&!s.gone)onData(s,parse(e.target.value))});s.ch=ch}
+      await ch.startNotifications();s.state='Collegata';
+      try{s.batt=(await(await(await g.getPrimaryService('battery_service')).getCharacteristic('battery_level')).readValue()).getUint8(0)}catch{}
+      if(s.gone){g.disconnect();break}
+      if(s.dev.gatt.connected)break;
+    }catch(e){
+      n++;
+      if(e.name==='NotFoundError'){s.state='Non trasmette la frequenza';try{s.dev.gatt.disconnect()}catch{}break}
+      s.state=n>2?'Non risponde, riprovo…':'Connessione…';
+    }
+    draw();await new Promise(r=>setTimeout(r,Math.min(1000*(n+1),5000)));
+  }
+  s.busy=false;draw();
+}
+function onData(s,d){
+  s.last=performance.now();s.bpm=d.bpm||null;s.contact=d.contact;
+  if(rec){const r=rec.straps.find(x=>x.ref===s);if(r)r.data.push([(s.last-rec.t0)/1000,d.bpm,d.contact,d.rr])}
+  paint(s);
+}
+
+/* ---- Schermata live ---- */
+function draw(){
+  const box=$('straps');
+  for(const s of straps)if(!s.el){
+    const el=s.el=document.createElement('div');el.className='strap';
+    el.innerHTML=`<span class="dot" style="background:${col(s.ci)}"></span><span class="mut st"></span><b class="n"></b><input aria-label="Nome della fascia" maxlength="30"><button>Rimuovi</button>`;
+    const i=el.querySelector('input');i.value=s.name;i.onchange=()=>{s.name=i.value.trim()||s.name;i.value=s.name};
+    el.querySelector('button').onclick=()=>{s.gone=true;try{s.dev.gatt.disconnect()}catch{}straps=straps.filter(x=>x!==s);el.remove();draw()};
+    box.append(el);
+  }
+  straps.forEach(paint);
+  const ok='bluetooth' in navigator;
+  $('add').disabled=$('addAll').disabled=!ok||!!rec||straps.length>=MAX;
+  $('start').disabled=!rec&&straps.filter(s=>s.bpm).length<2;
+  $('start').textContent=rec?'Termina ora':'Avvia il test';$('dur').disabled=$('demo').disabled=!!rec;
+}
+function paint(s){
+  if(!s.el)return;const old=performance.now()-s.last>HOLD*1000;
+  s.el.querySelector('.n').textContent=s.bpm&&!old?s.bpm:'––';
+  s.el.querySelector('.st').textContent=(s.state==='Collegata'&&s.contact===false?'Contatto scarso':s.state==='Collegata'&&old?'In attesa di dati':s.state)+(s.batt!=null?' · batt. '+s.batt+'%':'');
+  s.el.querySelector('input').disabled=s.el.querySelector('button').disabled=!!rec;
+  if(!rec)$('start').disabled=straps.filter(x=>x.bpm&&performance.now()-x.last<HOLD*1000).length<2;
+}
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{lock=null}}
+document.addEventListener('visibilitychange',()=>{if(rec&&!document.hidden)wake()});
+addEventListener('beforeunload',e=>{if(rec)e.preventDefault()});
+const pack=(r,dur)=>({date:r.date,dur,sim:false,straps:r.straps.map(({name,ci,disc,data})=>({name,ci,disc,data}))});
+const save=t=>{try{localStorage.setItem(KEY,JSON.stringify(t))}catch{}};
+function start(){
+  say();$('res').hidden=true;
+  rec={t0:performance.now(),date:Date.now(),dur:+$('dur').value,straps:straps.map(s=>({ref:s,name:s.name,ci:s.ci,disc:0,data:[]}))};
+  wake();$('clock').hidden=$('liveChart').hidden=false;legend('lgL',rec.straps);draw();
+  let n=0;const step=()=>{const t=(performance.now()-rec.t0)/1000;$('clock').textContent=mm(rec.dur-t);
+    if(t>=rec.dur)return stop();
+    const g=grid({straps:rec.straps,dur:t});chart('cL',g.map((v,i)=>({v,ci:rec.straps[i].ci})),Math.max(30,t));
+    if(++n%10===0)save(pack(rec,t))};
+  step();tick=setInterval(step,1000);
+}
+function stop(){
+  clearInterval(tick);const t=pack(rec,Math.min(rec.dur,(performance.now()-rec.t0)/1000));
+  t.straps.forEach(s=>s.data=s.data.filter(d=>d[0]<=t.dur));rec=null;
+  try{lock&&lock.release()}catch{}lock=null;$('clock').hidden=$('liveChart').hidden=true;draw();
+  if(t.dur<20)return say('Test troppo breve per un confronto: servono almeno 20 secondi.');
+  save(t);show(t);$('res').scrollIntoView({behavior:'smooth'});
+}
+
+/* ---- Analisi ---- */
+function grid(t){ // un valore al secondo: l'ultimo ricevuto, valido per HOLD secondi
+  const n=Math.floor(t.dur)+1;
+  return t.straps.map(s=>{const o=Array(n).fill(null);let j=-1;const d=s.data;
+    for(let i=0;i<n;i++){while(j+1<d.length&&d[j+1][0]<=i)j++;if(j>=0&&i-d[j][0]<=HOLD&&d[j][1]>0)o[i]=d[j][1]}return o});
+}
+function corr(a,b,l){const x=[],y=[];a.forEach((v,i)=>{const w=b[i+l];if(v!=null&&w!=null){x.push(v);y.push(w)}});
+  if(x.length<30)return NaN;const p=mean(x),q=mean(y);let n=0,u=0,w=0;x.forEach((v,i)=>{n+=(v-p)*(y[i]-q);u+=(v-p)**2;w+=(y[i]-q)**2});return u&&w?n/Math.sqrt(u*w):NaN}
+function pair(a,b){
+  const d=[];a.forEach((v,i)=>{if(v!=null&&b[i]!=null)d.push(b[i]-v)});
+  const r={n:d.length,bias:mean(d),mae:mean(d.map(Math.abs)),max:d.length?d.reduce((m,x)=>Math.max(m,Math.abs(x)),0):NaN,in3:d.length?100*d.filter(x=>Math.abs(x)<=3).length/d.length:NaN,lag:null};
+  const span=v=>{const s=v.filter(x=>x!=null).sort((x,y)=>x-y);return s.length?s[Math.floor(s.length*.95)]-s[Math.floor(s.length*.05)]:0};
+  if(span(a)>=15&&span(b)>=15){let best=-2;for(let l=-15;l<=15;l++){const c=corr(a,b,l);if(c>best+1e-9||(Math.abs(c-best)<1e-9&&Math.abs(l)<Math.abs(r.lag))){best=c;r.lag=l}}if(best<.8)r.lag=null}
+  return r;
+}
+function show(t){
+  result=t;const g=grid(t),S=t.straps,n=g[0].length;t.g=g;
+  $('res').hidden=false;$('resT').textContent=t.sim?'Esempio con dati simulati':'Risultati';
+  $('resInfo').textContent=(t.sim?'Valori inventati per mostrare la schermata':new Date(t.date).toLocaleString('it-IT',{dateStyle:'medium',timeStyle:'short'}))+' · durata '+mm(t.dur);
+  const P=[];S.forEach((a,i)=>S.forEach((b,j)=>{if(j>i)P.push({a:i,b:j,...pair(g[i],g[j])})}));
+  // con 3+ fasce il riferimento è la mediana, con 2 la prima fascia
+  const med=S.length>2;
+  const ref=med?Array.from({length:n},(_,i)=>{const v=g.map(x=>x[i]).filter(x=>x!=null).sort((x,y)=>x-y),m=v.length>>1;return v.length<3?null:v.length%2?v[m]:(v[m-1]+v[m])/2}):g[0];
+  const dev=S.map((s,i)=>({ci:s.ci,name:s.name,v:g[i].map((x,k)=>x==null||ref[k]==null?null:x-ref[k])}));
+  t.dv=med?dev:dev.slice(1);
+  $('dT').textContent=med?'Scarto di ogni fascia dalla mediana (bpm)':`Scarto: ${S[1].name} meno ${S[0].name} (bpm)`;
+  const good=P.filter(p=>p.n>=20),w=good.slice().sort((x,y)=>y.mae-x.mae)[0];
+  let v;
+  if(!w)v='Troppi pochi dati in comune per confrontare le fasce.';
+  else if(good.length<P.length)v='Confronto parziale: almeno una fascia ha inviato troppi pochi dati.';
+  else if(w.mae<=2&&good.every(p=>p.in3>=90))v=`Le fasce concordano: differenza media massima ${f1(w.mae)} bpm.`;
+  else{v=`La differenza maggiore è tra ${S[w.a].name} e ${S[w.b].name}: ${f1(w.mae)} bpm in media, fino a ${f1(w.max)}.`;
+    if(med){const m=dev.map(d=>({name:d.name,e:mean(d.v.filter(x=>x!=null).map(Math.abs))})).sort((x,y)=>y.e-x.e);if(m[0].e>2*m[1].e+.5)v+=` ${m[0].name} è quella che si discosta di più dalle altre.`}}
+  $('verdict').textContent=v;
+  $('tbP').innerHTML='<tr><th>Coppia</th><th>Diff. media assoluta</th><th>Scarto medio</th><th>Massima</th><th>Entro ±3 bpm</th><th>Ritardo</th></tr>'+P.map(p=>`<tr><td>${esc(S[p.b].name)} rispetto a ${esc(S[p.a].name)}</td><td>${f1(p.mae)}</td><td>${sg(p.bias)}</td><td>${f1(p.max)}</td><td>${isFinite(p.in3)?Math.round(p.in3)+'%':'–'}</td><td>${p.lag==null?'–':sg(p.lag).replace(',0','')+' s'}</td></tr>`).join('');
+  $('tbS').innerHTML='<tr><th>Fascia</th><th>Media</th><th>Min</th><th>Max</th><th>Copertura</th><th>Vuoti</th><th>Disconn.</th><th>Intervalli RR</th></tr>'+S.map((s,i)=>{
+    const x=g[i].filter(y=>y!=null),ts=[0,...s.data.filter(d=>d[1]>0).map(d=>d[0]),t.dur];let gaps=0;for(let k=1;k<ts.length;k++)if(ts[k]-ts[k-1]>HOLD)gaps++;
+    return`<tr><td><span class="dot" style="background:${col(s.ci)}"></span>${esc(s.name)}</td><td>${f1(mean(x))}</td><td>${x.length?Math.min(...x):'–'}</td><td>${x.length?Math.max(...x):'–'}</td><td>${Math.round(100*x.length/n)}%</td><td>${gaps}</td><td>${s.disc}</td><td>${s.data.some(d=>d[3].length)?'sì':'no'}</td></tr>`}).join('');
+  legend('lgR',S);$('tR').textContent=$('tD').textContent='Tocca il grafico per leggere i valori.';render();
+}
+const legend=(id,S)=>$(id).innerHTML=S.map(s=>`<span><i class="dot" style="background:${col(s.ci)}"></i>${esc(s.name)}</span>`).join('');
+
+/* ---- Grafici ---- */
+function chart(id,L,dur,zero,cur){
+  const el=$(id),W=el.clientWidth,H=240,l=38,r=10,t=10,b=26;if(!W)return;
+  let lo=Infinity,hi=-Infinity;L.forEach(s=>s.v.forEach(x=>{if(x!=null){lo=Math.min(lo,x);hi=Math.max(hi,x)}}));
+  if(!isFinite(lo)){lo=zero?-5:60;hi=zero?5:100}
+  if(zero){lo=Math.min(lo,-5);hi=Math.max(hi,5)}
+  const st=[2,5,10,20,50,100].find(s=>(hi-lo)/s<=5)||200;lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;if(hi===lo)hi+=st;
+  const X=s=>l+s/dur*(W-l-r),Y=v=>t+(hi-v)/(hi-lo)*(H-t-b);let o='';
+  for(let v=lo;v<=hi;v+=st)o+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(${zero&&v===0?'--mut':'--line'})"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${zero&&v>0?'+':''}${v}</text>`;
+  const ts=[10,30,60,120,300].find(s=>dur/s<=6)||600;
+  for(let s=0;s<=dur;s+=ts)o+=`<text x="${X(s)}" y="${H-6}" text-anchor="${s?X(s)>W-30?'end':'middle':'start'}">${mm(s)}</text>`;
+  L.forEach(s=>{let d='',on=false;s.v.forEach((v,i)=>{if(v==null)on=false;else{d+=(on?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);on=true}});o+=`<path d="${d}" fill="none" stroke="${col(s.ci)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`});
+  if(cur!=null){o+=`<line x1="${X(cur)}" x2="${X(cur)}" y1="${t}" y2="${H-b}" stroke="var(--mut)"/>`;L.forEach(s=>{if(s.v[cur]!=null)o+=`<circle cx="${X(cur)}" cy="${Y(s.v[cur])}" r="4" fill="${col(s.ci)}" stroke="var(--bg)" stroke-width="2"/>`})}
+  el.innerHTML=o;
+}
+function render(cur){if(!result||$('res').hidden)return;
+  chart('cR',result.g.map((v,i)=>({v,ci:result.straps[i].ci})),result.dur,false,cur);chart('cD',result.dv,result.dur,true,cur)}
+for(const id of['cR','cD'])for(const ev of['pointermove','pointerdown'])$(id).addEventListener(ev,e=>{
+  if(!result)return;const b=$(id).getBoundingClientRect(),n=result.g[0].length,i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left-38)/(b.width-48)*result.dur)));
+  render(i);$('tR').textContent=mm(i)+'  '+result.straps.map((s,k)=>s.name+': '+(result.g[k][i]??'–')).join(' · ');
+  $('tD').textContent=mm(i)+'  '+result.dv.map(s=>s.name+': '+(s.v[i]==null?'–':sg(s.v[i]))).join(' · ')});
+const ro=new ResizeObserver(()=>render());ro.observe($('cR'));
+
+/* ---- Esportazione ---- */
+function dl(name,rows){
+  const q=x=>/[;"\n]/.test(x)?'"'+String(x).replace(/"/g,'""')+'"':x??'';
+  const a=document.createElement('a'),d=new Date(result.date),p=x=>String(x).padStart(2,'0');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv'}));
+  a.download=`${result.sim?'simulato-':''}${name}-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.csv`;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9000);
+}
+$('csv1').onclick=()=>dl('fasce',[['secondo',...result.straps.map(s=>s.name)],...result.g[0].map((_,i)=>[i,...result.g.map(v=>v[i])])]);
+$('csv2').onclick=()=>dl('fasce-grezzi',[['fascia','secondo','bpm','contatto','rr_ms'],...result.straps.flatMap(s=>s.data.map(d=>[s.name,d[0].toFixed(3).replace('.',','),d[1],d[2]==null?'':d[2]?'si':'no',d[3].join(' ')]))]);
+
+/* ---- Esempio simulato ---- */
+$('demo').onclick=()=>{
+  const hr=t=>{let v=78;for(const[a,b,h]of[[40,100,60],[150,210,72]])v+=h*(1/(1+Math.exp(-(t-a-20)/9))-1/(1+Math.exp(-(t-b-18)/13)));return v};
+  const mk=(name,ci,lag,noise,drop,off)=>({name,ci,disc:drop?1:0,data:Array.from({length:300},(_,i)=>i+.1+ci*.2).filter(t=>!drop||t<228||t>239).map(t=>{let v=hr(t-lag)+(Math.random()-.5)*noise;if(off&&t>62&&t<84)v-=22*Math.sin((t-62)/22*Math.PI);v=Math.round(v);return[t,v,true,[Math.round(6e4/v)]]})});
+  show({date:Date.now(),dur:300,sim:true,straps:[mk('Fascia A',0,0,1.4),mk('Fascia B',1,1,1.6),mk('Fascia C',2,3,3,true,true)]});$('res').scrollIntoView({behavior:'smooth'});
+};
+$('add').onclick=()=>addStrap(false);$('addAll').onclick=()=>addStrap(true);$('start').onclick=()=>rec?stop():start();
+setInterval(()=>straps.forEach(paint),1000);
+if(!('bluetooth' in navigator)){$('nobt').hidden=false;$('nobt').textContent=/iPhone|iPad/.test(navigator.userAgent)?'Safari e Chrome su iPhone non danno accesso al Bluetooth. Apri la pagina con un browser che lo supporta, come Bluefy, oppure con Chrome su Android o computer.':'Qui il Bluetooth non è disponibile. Apri la pagina in Chrome o Edge, su Android o computer, da un indirizzo https.'}
+draw();
+try{const t=JSON.parse(localStorage.getItem(KEY));if(t&&t.straps.length>1&&t.dur>=20)show(t)}catch{}
+}
+</script>
+</body></html>
