@@ -31,6 +31,11 @@ svg{display:block;width:100%;height:240px;touch-action:pan-y}svg text{fill:var(-
 th,td{padding:8px 10px 8px 0;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left;white-space:normal;min-width:110px}th{color:var(--mut);font-weight:500}
 #verdict{font-size:20px;font-weight:600;line-height:1.3}
+#pocket{position:fixed;inset:0;z-index:9;background:#000;color:#b0b0b0;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#pInfo{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+#pClock{font-size:56px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}#pInfo p{margin:0;max-width:32ch}
+#pSl{appearance:none;-webkit-appearance:none;width:min(300px,100%);height:64px;padding:4px;border-radius:32px;background:#222;border:1px solid #555;touch-action:none}
+#pSl::-webkit-slider-thumb{-webkit-appearance:none;width:54px;height:54px;border-radius:50%;background:#b0b0b0}
 </style>
 </head>
 <body><main>
@@ -48,9 +53,10 @@ th:first-child,td:first-child{text-align:left;white-space:normal;min-width:110px
     <label for="dur">Durata</label>
     <select id="dur"><option value="60">1 min (prova)</option><option value="300" selected>5 min</option><option value="600">10 min</option><option value="1200">20 min</option><option value="1800">30 min</option><option value="2700">45 min</option><option value="3600">1 ora</option></select>
     <button id="start" class="go" disabled>Avvia il test</button>
+    <button id="pBtn" hidden>Modalità tasca</button>
     <span id="clock" hidden></span>
   </div>
-  <p class="mut" id="hint">Collega almeno due fasce e aspetta che mostrino tutte un valore. Durante il test tieni questa pagina aperta e lo schermo acceso.</p>
+  <p class="mut" id="hint">Collega almeno due fasce e aspetta che mostrino tutte un valore. Durante il test tieni questa pagina aperta e lo schermo acceso. Se metti il telefono in tasca, dopo l'avvio tocca «Modalità tasca».</p>
   <div id="liveChart" hidden><div class="lg" id="lgL"></div><svg id="cL" role="img" aria-label="Frequenza cardiaca in tempo reale"></svg></div>
 </section>
 
@@ -77,6 +83,12 @@ th:first-child,td:first-child{text-align:left;white-space:normal;min-width:110px
   <button id="demo">Guarda un esempio con dati simulati</button>
 </section>
 </main>
+<div id="pocket" hidden><div id="pInfo">
+  <div id="pClock"></div><p id="pBpm"></p>
+  <label for="pSl">Scorri fino in fondo per sbloccare</label>
+  <input id="pSl" type="range" min="0" max="100" value="0">
+  <p id="pHint">Lo schermo diventa nero ma resta acceso. Toccalo per rivedere questi comandi. Non premere il tasto di accensione.</p>
+</div></div>
 <script>
 {
 const $=i=>document.getElementById(i),MAX=4,HOLD=3,KEY='fasce-ultimo-test';
@@ -150,7 +162,7 @@ function draw(){
   const ok='bluetooth' in navigator;
   $('add').disabled=$('addAll').disabled=!ok||!!rec||straps.length>=MAX;
   $('start').disabled=!rec&&straps.filter(s=>s.bpm).length<2;
-  $('start').textContent=rec?'Termina ora':'Avvia il test';$('dur').disabled=$('demo').disabled=!!rec;
+  $('start').textContent=rec?'Termina ora':'Avvia il test';$('dur').disabled=$('demo').disabled=!!rec;$('pBtn').hidden=!rec;
 }
 function paint(s){
   if(!s.el)return;const old=performance.now()-s.last>HOLD*1000;
@@ -159,7 +171,39 @@ function paint(s){
   s.el.querySelector('input').disabled=s.el.querySelector('button').disabled=!!rec;
   if(!rec)$('start').disabled=straps.filter(x=>x.bpm&&performance.now()-x.last<HOLD*1000).length<2;
 }
-async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{lock=null}}
+let waking=false,noWake=false;
+async function wake(){
+  if(waking||(lock&&!lock.released))return;waking=true;
+  try{lock=await navigator.wakeLock.request('screen');noWake=false;if(!rec){lock.release();lock=null}}catch{lock=null;noWake=!document.hidden}
+  waking=false;
+}
+/* ---- Modalità tasca: schermo nero, tocchi bloccati ---- */
+let pocket=false,dim=null;
+const pText=()=>{
+  $('pClock').textContent=rec?mm(rec.dur-(performance.now()-rec.t0)/1000):'Test finito';
+  $('pBpm').textContent=!rec?'Sblocca per vedere i risultati.':noWake?'Attenzione: il telefono non permette di tenere acceso lo schermo. Disattiva il risparmio energetico.':straps.map(s=>s.name+': '+(s.bpm&&performance.now()-s.last<HOLD*1000?s.bpm:'––')).join(' · ')};
+const pShow=ms=>{pText();$('pInfo').hidden=false;clearTimeout(dim);dim=setTimeout(()=>{$('pInfo').hidden=true;$('pSl').value=0},ms)};
+function pOn(){
+  pocket=true;$('pocket').hidden=false;document.querySelector('main').inert=true;document.body.style.overflow='hidden';$('pSl').value=0;
+  try{$('pocket').requestFullscreen({navigationUI:'hide'}).catch(()=>{})}catch{}
+  history.pushState({tasca:1},'');pShow(7000);
+}
+function pOff(){
+  pocket=false;clearTimeout(dim);$('pocket').hidden=true;document.querySelector('main').inert=false;document.body.style.overflow='';
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  history.back();if(!rec&&!$('res').hidden)setTimeout(()=>{render();$('res').scrollIntoView()},300);
+}
+$('pBtn').onclick=pOn;
+$('pocket').addEventListener('pointerdown',e=>{
+  if($('pInfo').hidden){e.preventDefault();pShow(6000)}else pShow(6000)});
+let drag=true; // un tocco in fondo al cursore non basta: si deve partire da sinistra
+$('pSl').addEventListener('pointerdown',e=>{const b=$('pSl').getBoundingClientRect();drag=(e.clientX-b.left)/b.width<.35});
+$('pSl').addEventListener('keydown',()=>{drag=true});
+$('pSl').addEventListener('input',()=>{if(!drag)$('pSl').value=0;pShow(6000)});
+$('pSl').addEventListener('change',()=>{if(drag&&+$('pSl').value>=95)pOff();else $('pSl').value=0});
+addEventListener('keydown',()=>{if(pocket&&$('pInfo').hidden)pShow(6000)});
+addEventListener('popstate',()=>{if(pocket)history.pushState({tasca:1},'')}); // il tasto Indietro non esce dal test
+
 document.addEventListener('visibilitychange',()=>{if(rec&&!document.hidden)wake()});
 addEventListener('beforeunload',e=>{if(rec)e.preventDefault()});
 const pack=(r,dur)=>({date:r.date,dur,sim:false,straps:r.straps.map(({name,ci,disc,data})=>({name,ci,disc,data}))});
@@ -168,10 +212,10 @@ function start(){
   say();$('res').hidden=true;
   rec={t0:performance.now(),date:Date.now(),dur:+$('dur').value,straps:straps.map(s=>({ref:s,name:s.name,ci:s.ci,disc:0,data:[]}))};
   wake();$('clock').hidden=$('liveChart').hidden=false;legend('lgL',rec.straps);draw();
-  let n=0;const step=()=>{const t=(performance.now()-rec.t0)/1000;$('clock').textContent=mm(rec.dur-t);
+  let n=0;const step=()=>{const t=(performance.now()-rec.t0)/1000;$('clock').textContent=mm(rec.dur-t);if(pocket&&!$('pInfo').hidden)pText();
     if(t>=rec.dur)return stop();
-    const g=grid({straps:rec.straps,dur:t});chart('cL',g.map((v,i)=>({v,ci:rec.straps[i].ci})),Math.max(30,t));
-    if(++n%10===0)save(pack(rec,t))};
+    if(!pocket){const g=grid({straps:rec.straps,dur:t});chart('cL',g.map((v,i)=>({v,ci:rec.straps[i].ci})),Math.max(30,t))}
+    if(++n%10===0){save(pack(rec,t));if(!document.hidden)wake()}};
   step();tick=setInterval(step,1000);
 }
 function stop(){
@@ -179,7 +223,8 @@ function stop(){
   t.straps.forEach(s=>s.data=s.data.filter(d=>d[0]<=t.dur));rec=null;
   try{lock&&lock.release()}catch{}lock=null;$('clock').hidden=$('liveChart').hidden=true;draw();
   if(t.dur<20)return say('Test troppo breve per un confronto: servono almeno 20 secondi.');
-  save(t);show(t);$('res').scrollIntoView({behavior:'smooth'});
+  save(t);show(t);
+  if(pocket){pShow(60000);try{navigator.vibrate([400,200,400])}catch{}}else $('res').scrollIntoView({behavior:'smooth'});
 }
 
 /* ---- Analisi ---- */
